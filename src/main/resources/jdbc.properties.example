@@ -1,0 +1,6 @@
+# 复制为 jdbc.properties 后按本机环境修改；jdbc.properties 不提交到仓库。
+# 推荐用 DB_USERNAME / DB_PASSWORD 环境变量覆盖，避免把真实口令写进文件。
+jdbc.driver=com.mysql.cj.jdbc.Driver
+jdbc.url=jdbc:mysql://localhost:3306/cms_db?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=utf8&allowPublicKeyRetrieval=true
+jdbc.username=root
+jdbc.password=change-me
