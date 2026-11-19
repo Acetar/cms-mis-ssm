@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lab.cms.mapper.CmsCategoryMapper">
+    <select id="selectArticleCounts" resultType="com.lab.cms.vo.CategoryCountVO">
+        SELECT a.category_id,
+               c.category_name,
+               COUNT(*) AS `count`
+        FROM cms_article a
+        JOIN cms_category c ON c.category_id = a.category_id
+        WHERE a.deleted = 0
+        GROUP BY a.category_id, c.category_name
+    </select>
+</mapper>
