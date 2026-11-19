@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>分类管理 · CMS 内容管理系统</title>
+    <link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<header class="topbar">
+    <div class="brand"><a href="index.html">CMS</a><span class="crumb">内容管理 / 分类管理</span></div>
+    <div class="user"><span id="userName"></span><span id="userRole"></span><a href="profile.html">修改密码</a><a href="#" id="logoutLink">退出</a></div>
+</header>
+<div class="layout">
+    <aside class="sidebar">
+        <a href="index.html" data-page="index">工作台</a>
+        <div class="nav-group">内容管理</div>
+        <a href="articles.html" data-page="articles" data-perm="cms:article:view">文章管理</a>
+        <a href="categories.html" data-page="categories" data-perm="cms:category:update">分类管理</a>
+        <div class="nav-group" data-perm="system:user:view">系统管理</div>
+        <a href="users.html" data-page="users" data-perm="system:user:view">用户管理</a>
+        <a href="roles.html" data-page="roles" data-perm="system:role:view">角色权限</a>
+        <div class="nav-group" data-perm="log:view">审计</div>
+        <a href="logs.html" data-page="logs" data-perm="log:view">日志审计</a>
+    </aside>
+    <main class="content">
+        <div class="page-head">
+            <div><h1>分类管理</h1></div>
+            <button class="btn primary" id="addRootBtn">＋ 新增一级分类</button>
+        </div>
+
+        <section class="panel">
+            <div class="toolbar category-toolbar">
+                <div class="field">
+                    <label>搜索</label>
+                    <input id="searchInput" type="text" placeholder="分类名称 / 编码">
+                </div>
+                <div class="field">
+                    <label>状态</label>
+                    <select id="statusFilter">
+                        <option value="">全部状态</option>
+                        <option value="1">启用</option>
+                        <option value="0">停用</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label>&nbsp;</label>
+                    <button class="btn" id="expandAllBtn">展开全部</button>
+                </div>
+                <div class="field">
+                    <label>&nbsp;</label>
+                    <button class="btn" id="collapseAllBtn">收起全部</button>
+                </div>
+            </div>
+
+            <div class="table-wrap category-table-wrap">
+                <table class="tree-table">
+                    <thead>
+                    <tr>
+                        <th>分类</th>
+                        <th style="width:90px">文章数</th>
+                        <th style="width:80px">排序</th>
+                        <th style="width:260px">操作</th>
+                    </tr>
+                    </thead>
+                    <tbody id="categoryRows">
+                    <tr><td colspan="4" class="empty">加载中…</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+</div>
+
+<div class="modal" id="categoryModal">
+    <div class="modal-box">
+        <div class="modal-head"><h2 id="modalTitle">新增分类</h2><button class="modal-close" data-close="categoryModal">×</button></div>
+        <div class="form-grid">
+            <div class="field">
+                <label>父分类</label>
+                <select id="parentId"></select>
+            </div>
+            <div class="field">
+                <label>分类名称 <span style="color:#c00000">*</span></label>
+                <input id="categoryName" type="text" maxlength="50">
+            </div>
+            <div class="field">
+                <label>分类编码 <span style="color:#c00000">*</span></label>
+                <input id="categoryCode" type="text" maxlength="50" placeholder="小写字母/数字/中划线">
+            </div>
+            <div class="field">
+                <label>排序</label>
+                <input id="sort" type="number" value="0">
+            </div>
+            <div class="field">
+                <label>状态</label>
+                <select id="status"><option value="1">启用</option><option value="0">停用</option></select>
+            </div>
+            <div class="field full">
+                <label>说明</label>
+                <textarea id="description" maxlength="200" style="min-height:60px"></textarea>
+            </div>
+        </div>
+        <div class="error-text" id="modalError"></div>
+        <div class="modal-foot">
+            <button class="btn" data-close="categoryModal">取消</button>
+            <button class="btn primary" id="saveCategoryBtn">保存</button>
+        </div>
+    </div>
+</div>
+
+<script src="assets/api.js"></script>
+<script src="assets/app.js"></script>
+<script>
+(function () {
+    const $ = function (id) { return document.getElementById(id); };
+    let tree = [];
+    let flat = [];
+    let expanded = new Set();
+    let initialized = false;
+    let editingId = null;
+
+    function flattenAll(nodes, level, out) {
+        (nodes || []).forEach(function (node) {
+            out.push({node: node, level: level});
+            flattenAll(node.children, level + 1, out);
+        });
+    }
+
+    function collectDescendants(node, set) {
+        (node.children || []).forEach(function (child) {
+            set.add(child.categoryId);
+            collectDescendants(child, set);
+        });
+    }
+
+    function filterNodes(nodes, keyword, status) {
+        return (nodes || []).map(function (node) {
+            const copy = Object.assign({}, node);
+            copy.children = filterNodes(node.children, keyword, status);
+            return copy;
+        }).filter(function (node) {
+            const hitKeyword = !keyword ||
+                (node.categoryName || '').toLowerCase().indexOf(keyword) >= 0 ||
+                (node.categoryCode || '').toLowerCase().indexOf(keyword) >= 0;
+            const hitStatus = status === '' || String(node.status) === status;
+            return (hitKeyword && hitStatus) || (node.children && node.children.length > 0);
+        });
+    }
+
+    function statusBadge(status) {
+        return status === 1
+            ? '<span class="badge status-published">启用</span>'
+            : '<span class="badge status-offline">停用</span>';
+    }
+
+    function renderTree() {
+        flat = [];
+        flattenAll(tree, 1, flat);
+        const keyword = $('searchInput').value.trim().toLowerCase();
+        const status = $('statusFilter').value;
+        const filterActive = !!keyword || status !== '';
+        const visible = filterActive ? filterNodes(tree, keyword, status) : tree;
+        const rows = $('categoryRows');
+
+        if (!visible.length) {
+            rows.innerHTML = '<tr><td colspan="4" class="empty"><div class="big">暂无分类</div>' +
+                '点击右上角新增一级分类</td></tr>';
+            return;
+        }
+
+        let html = '';
+        function walk(nodes, level) {
+            nodes.forEach(function (node) {
+                const hasChildren = node.children && node.children.length > 0;
+                const open = filterActive || expanded.has(node.categoryId);
+                const indent = (level - 1) * 22;
+                html += '<tr>' +
+                    '<td><div class="tree-cell" style="padding-left:' + indent + 'px">' +
+                    (hasChildren
+                        ? '<button class="tree-toggle" data-toggle="' + node.categoryId + '" title="展开/收起">' + (open ? '−' : '+') + '</button>'
+                        : '<span class="tree-toggle tree-toggle-empty"></span>') +
+                    '<div class="tree-main"><div class="tree-name">' + CMS_UI.escapeHtml(node.categoryName) +
+                    ' ' + statusBadge(node.status) + '</div>' +
+                    '<div class="tree-code">' + CMS_UI.escapeHtml(node.categoryCode) + '</div></div></div></td>' +
+                    '<td><span class="count-pill">' + (node.articleCount || 0) + '</span></td>' +
+                    '<td>' + (node.sort || 0) + '</td>' +
+                    '<td><div class="row-actions">' +
+                    '<button class="btn small" data-action="add" data-id="' + node.categoryId + '">＋ 子类</button>' +
+                    '<button class="btn small" data-action="edit" data-id="' + node.categoryId + '">编辑</button>' +
+                    '<details class="row-more"><summary>更多</summary><div class="more-inline">' +
+                    '<button class="btn small" data-action="up" data-id="' + node.categoryId + '">上移</button>' +
+                    '<button class="btn small" data-action="down" data-id="' + node.categoryId + '">下移</button>' +
+                    '<button class="btn small" data-action="status" data-id="' + node.categoryId + '">' +
+                    (node.status === 1 ? '停用' : '启用') + '</button>' +
+                    '<button class="btn small danger" data-action="delete" data-id="' + node.categoryId + '">删除</button>' +
+                    '</div></details></div></td></tr>';
+                if (hasChildren && open) {
+                    walk(node.children, level + 1);
+                }
+            });
+        }
+        walk(visible, 1);
+        rows.innerHTML = html;
+    }
+
+    async function load() {
+        tree = await CMS_API.get('/categories/tree', {withArticleCount: true});
+        if (!initialized) {
+            flat = [];
+            flattenAll(tree, 1, flat);
+            flat.forEach(function (item) { expanded.add(item.node.categoryId); });
+            initialized = true;
+        }
+        renderTree();
+    }
+
+    function fillParentOptions(selectedId) {
+        const excluded = new Set();
+        if (editingId) {
+            excluded.add(editingId);
+            const current = findNode(editingId);
+            if (current) collectDescendants(current, excluded);
+        }
+        let html = '<option value="">（一级分类）</option>';
+        flat.forEach(function (item) {
+            const node = item.node;
+            if (excluded.has(node.categoryId)) return;
+            html += '<option value="' + node.categoryId + '"' +
+                (String(selectedId) === String(node.categoryId) ? ' selected' : '') + '>' +
+                new Array(item.level).join('　') + CMS_UI.escapeHtml(node.categoryName) + '</option>';
+        });
+        $('parentId').innerHTML = html;
+    }
+
+    function openModal(node, parentId) {
+        editingId = node ? node.categoryId : null;
+        $('modalTitle').textContent = node ? '编辑分类' : '新增分类';
+        $('categoryName').value = node ? node.categoryName : '';
+        $('categoryCode').value = node ? node.categoryCode : '';
+        $('description').value = node ? (node.description || '') : '';
+        $('sort').value = node ? (node.sort || 0) : 0;
+        $('status').value = node ? String(node.status) : '1';
+        $('modalError').textContent = '';
+        fillParentOptions(node ? node.parentId : parentId);
+        CMS_UI.openModal('categoryModal');
+    }
+
+    function findNode(id) {
+        for (let i = 0; i < flat.length; i++) {
+            if (flat[i].node.categoryId === Number(id)) return flat[i].node;
+        }
+        return null;
+    }
+
+    async function save() {
+        const data = {
+            parentId: $('parentId').value ? Number($('parentId').value) : null,
+            categoryName: $('categoryName').value.trim(),
+            categoryCode: $('categoryCode').value.trim(),
+            description: $('description').value.trim() || null,
+            sort: Number($('sort').value || 0),
+            status: Number($('status').value)
+        };
+        if (!data.categoryName) { $('modalError').textContent = '分类名称不能为空'; return; }
+        if (!data.categoryCode) { $('modalError').textContent = '分类编码不能为空'; return; }
+        try {
+            if (editingId) await CMS_API.put('/categories/' + editingId, data);
+            else await CMS_API.post('/categories', data);
+            CMS_UI.closeModal('categoryModal');
+            CMS_UI.toast('保存成功', 'success');
+            await load();
+        } catch (e) { $('modalError').textContent = e.message; }
+    }
+
+    async function move(id, direction) {
+        const node = findNode(id);
+        if (!node) return;
+        const siblings = flat.filter(function (item) {
+            return (item.node.parentId || null) === (node.parentId || null);
+        }).map(function (item) { return item.node; });
+        siblings.sort(function (a, b) { return (a.sort || 0) - (b.sort || 0); });
+        const index = siblings.findIndex(function (item) { return item.categoryId === node.categoryId; });
+        const target = index + direction;
+        if (target < 0 || target >= siblings.length) return;
+        const other = siblings[target];
+        try {
+            await CMS_API.put('/categories/sort', [
+                {categoryId: node.categoryId, sort: other.sort || 0},
+                {categoryId: other.categoryId, sort: node.sort || 0}
+            ]);
+            await load();
+        } catch (e) { CMS_UI.toast(e.message, 'error'); }
+    }
+
+    document.addEventListener('click', async function (e) {
+        const close = e.target.getAttribute('data-close');
+        if (close) CMS_UI.closeModal(close);
+
+        const toggle = e.target.closest('[data-toggle]');
+        if (toggle) {
+            const id = Number(toggle.getAttribute('data-toggle'));
+            if (expanded.has(id)) expanded.delete(id); else expanded.add(id);
+            renderTree();
+            return;
+        }
+
+        const el = e.target.closest('[data-action]');
+        if (!el) return;
+        const action = el.getAttribute('data-action');
+        const id = Number(el.getAttribute('data-id'));
+        const node = findNode(id);
+        if (!node) return;
+        if (action === 'add') openModal(null, id);
+        if (action === 'edit') openModal(node, null);
+        if (action === 'up') move(id, -1);
+        if (action === 'down') move(id, 1);
+        if (action === 'status') {
+            try {
+                await CMS_API.put('/categories/' + id + '/status', {status: node.status === 1 ? 0 : 1});
+                await load();
+            } catch (err) { CMS_UI.toast(err.message, 'error'); }
+        }
+        if (action === 'delete') {
+            if (!confirm('确认删除分类「' + node.categoryName + '」？有子分类或文章时会被拒绝。')) return;
+            try {
+                await CMS_API.del('/categories/' + id);
+                CMS_UI.toast('已删除', 'success');
+                expanded.delete(id);
+                await load();
+            } catch (err) { CMS_UI.toast(err.message, 'error'); }
+        }
+    });
+
+    $('addRootBtn').addEventListener('click', function () { openModal(null, null); });
+    $('saveCategoryBtn').addEventListener('click', save);
+    $('searchInput').addEventListener('input', renderTree);
+    $('statusFilter').addEventListener('change', renderTree);
+    $('expandAllBtn').addEventListener('click', function () {
+        flat.forEach(function (item) { expanded.add(item.node.categoryId); });
+        renderTree();
+    });
+    $('collapseAllBtn').addEventListener('click', function () {
+        expanded.clear();
+        renderTree();
+    });
+
+    (async function () {
+        try {
+            await CMS_UI.initShell('categories');
+            if (!CMS_UI.requirePerm('cms:category:update')) return;
+            await load();
+        } catch (e) {
+            if (e.status !== 401) CMS_UI.toast(e.message, 'error');
+        }
+    })();
+})();
+</script>
+</body>
+</html>
