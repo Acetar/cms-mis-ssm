@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>角色权限 · CMS 内容管理系统</title>
+    <link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<header class="topbar">
+    <div class="brand"><a href="index.html">CMS</a><span class="crumb">系统管理 / 角色权限</span></div>
+    <div class="user"><span id="userName"></span><span id="userRole"></span><a href="profile.html">修改密码</a><a href="#" id="logoutLink">退出</a></div>
+</header>
+<div class="layout">
+    <aside class="sidebar">
+        <a href="index.html" data-page="index">工作台</a>
+        <div class="nav-group">内容管理</div>
+        <a href="articles.html" data-page="articles" data-perm="cms:article:view">文章管理</a>
+        <a href="categories.html" data-page="categories" data-perm="cms:category:update">分类管理</a>
+        <div class="nav-group" data-perm="system:user:view">系统管理</div>
+        <a href="users.html" data-page="users" data-perm="system:user:view">用户管理</a>
+        <a href="roles.html" data-page="roles" data-perm="system:role:view">角色权限</a>
+        <div class="nav-group" data-perm="log:view">审计</div>
+        <a href="logs.html" data-page="logs" data-perm="log:view">日志审计</a>
+    </aside>
+    <main class="content">
+        <div class="page-head">
+            <div><h1>角色权限</h1></div>
+        </div>
+        <div style="display:grid;grid-template-columns:300px minmax(0,1fr);gap:18px" id="roleGrid">
+            <section class="panel">
+                <div class="toolbar" style="justify-content:space-between">
+                    <div class="panel-title" style="margin:0">角色列表</div>
+                    <button class="btn small primary" id="addRoleBtn">＋ 新增</button>
+                </div>
+                <div id="roleList"></div>
+            </section>
+            <section class="panel">
+                <div class="toolbar" style="justify-content:space-between">
+                    <div>
+                        <span class="panel-title" id="roleTitle" style="margin:0">请选择角色</span>
+                        <span class="help" id="roleCode"></span>
+                    </div>
+                    <div>
+                        <button class="btn small" id="editRoleBtn">编辑角色</button>
+                        <button class="btn small danger" id="deleteRoleBtn">删除角色</button>
+                    </div>
+                </div>
+                <div id="permissionTree" class="help">请选择左侧角色查看权限。</div>
+                <div class="form-actions">
+                    <button class="btn primary" id="savePermBtn">保存权限</button>
+                    <span class="help" id="permHint"></span>
+                </div>
+            </section>
+        </div>
+    </main>
+</div>
+
+<div class="modal" id="roleModal">
+    <div class="modal-box">
+        <div class="modal-head"><h2 id="roleModalTitle">新增角色</h2><button class="modal-close" data-close="roleModal">×</button></div>
+        <div class="form-grid">
+            <div class="field"><label>角色编码 <span style="color:#c00000">*</span></label><input id="roleCodeInput" type="text" maxlength="50" placeholder="大写字母/数字/下划线"></div>
+            <div class="field"><label>角色名称 <span style="color:#c00000">*</span></label><input id="roleNameInput" type="text" maxlength="50"></div>
+            <div class="field"><label>排序</label><input id="roleSortInput" type="number" value="0"></div>
+            <div class="field"><label>状态</label><select id="roleStatusInput"><option value="1">启用</option><option value="0">禁用</option></select></div>
+            <div class="field full"><label>说明</label><textarea id="roleDescInput" maxlength="200" style="min-height:60px"></textarea></div>
+        </div>
+        <div class="error-text" id="roleError"></div>
+        <div class="modal-foot"><button class="btn" data-close="roleModal">取消</button><button class="btn primary" id="saveRoleBtn">保存</button></div>
+    </div>
+</div>
+
+<script src="assets/api.js"></script>
+<script src="assets/app.js"></script>
+<script>
+(function () {
+    const $ = function (id) { return document.getElementById(id); };
+    const BUILT_IN = ['SUPER_ADMIN', 'EDITOR', 'AUDITOR', 'AUTHOR'];
+    let roles = [];
+    let tree = [];
+    let currentRole = null;
+    let editingRole = null;
+
+    function renderRoles() {
+        $('roleList').innerHTML = roles.map(function (role) {
+            return '<div class="role-item ' + (currentRole && currentRole.roleId === role.roleId ? 'active' : '') +
+                '" data-role-id="' + role.roleId + '" style="padding:12px;border:1px solid #e3e8f0;border-radius:8px;margin-bottom:8px;cursor:pointer;' +
+                (currentRole && currentRole.roleId === role.roleId ? 'background:#deebf7;border-color:#2e75b6' : '') + '">' +
+                '<div style="font-weight:700;color:#1f3864">' + CMS_UI.escapeHtml(role.roleName) + '</div>' +
+                '<div class="help">' + CMS_UI.escapeHtml(role.roleCode) + ' · ' +
+                (role.status === 1 ? '启用' : '禁用') + '</div></div>';
+        }).join('');
+    }
+
+    function renderTree() {
+        const box = $('permissionTree');
+        if (!tree.length) { box.innerHTML = '暂无权限数据'; return; }
+        let html = '';
+        function walk(nodes, level) {
+            nodes.forEach(function (node) {
+                const indent = new Array(level).join('　');
+                html += '<label style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px dashed #eef1f6">' +
+                    indent + '<input type="checkbox" class="perm-check" value="' + node.permId + '">' +
+                    '<span>' + CMS_UI.escapeHtml(node.permName) + '</span>' +
+                    '<span class="help">' + CMS_UI.escapeHtml(node.permCode) + '</span></label>';
+                if (node.children && node.children.length) walk(node.children, level + 1);
+            });
+        }
+        walk(tree, 1);
+        box.innerHTML = html;
+    }
+
+    async function selectRole(role) {
+        currentRole = role;
+        renderRoles();
+        $('roleTitle').textContent = role.roleName;
+        $('roleCode').textContent = role.roleCode;
+        $('deleteRoleBtn').disabled = BUILT_IN.indexOf(role.roleCode) >= 0;
+        $('editRoleBtn').disabled = false;
+        const ids = await CMS_API.get('/roles/' + role.roleId + '/permissions');
+        const set = new Set((ids || []).map(String));
+        document.querySelectorAll('.perm-check').forEach(function (el) {
+            el.checked = set.has(el.value);
+        });
+        $('permHint').textContent = '当前已选 ' + set.size + ' 项权限';
+    }
+
+    async function load() {
+        roles = await CMS_API.get('/roles');
+        if (!roles.length) { $('roleList').innerHTML = '暂无角色'; return; }
+        renderRoles();
+        if (!currentRole) await selectRole(roles[0]);
+    }
+
+    function openRoleModal(role) {
+        editingRole = role || null;
+        $('roleModalTitle').textContent = role ? '编辑角色' : '新增角色';
+        $('roleCodeInput').value = role ? role.roleCode : '';
+        $('roleCodeInput').disabled = role && BUILT_IN.indexOf(role.roleCode) >= 0;
+        $('roleNameInput').value = role ? role.roleName : '';
+        $('roleSortInput').value = role ? (role.sort || 0) : 0;
+        $('roleStatusInput').value = role ? String(role.status) : '1';
+        $('roleDescInput').value = role ? (role.description || '') : '';
+        $('roleError').textContent = '';
+        CMS_UI.openModal('roleModal');
+    }
+
+    async function saveRole() {
+        const data = {
+            roleCode: $('roleCodeInput').value.trim(),
+            roleName: $('roleNameInput').value.trim(),
+            description: $('roleDescInput').value.trim() || null,
+            sort: Number($('roleSortInput').value || 0),
+            status: Number($('roleStatusInput').value)
+        };
+        if (!data.roleCode || !data.roleName) { $('roleError').textContent = '编码和名称不能为空'; return; }
+        try {
+            if (editingRole) {
+                await CMS_API.put('/roles/' + editingRole.roleId, data);
+            } else {
+                await CMS_API.post('/roles', data);
+            }
+            CMS_UI.closeModal('roleModal');
+            CMS_UI.toast('保存成功', 'success');
+            currentRole = null;
+            await load();
+        } catch (e) { $('roleError').textContent = e.message; }
+    }
+
+    document.addEventListener('click', async function (e) {
+        const close = e.target.getAttribute('data-close');
+        if (close) CMS_UI.closeModal(close);
+        const roleEl = e.target.closest('[data-role-id]');
+        if (roleEl) {
+            const role = roles.find(function (r) { return r.roleId === Number(roleEl.getAttribute('data-role-id')); });
+            if (role) selectRole(role);
+            return;
+        }
+    });
+
+    $('addRoleBtn').addEventListener('click', function () { openRoleModal(null); });
+    $('editRoleBtn').addEventListener('click', function () { if (currentRole) openRoleModal(currentRole); });
+    $('deleteRoleBtn').addEventListener('click', async function () {
+        if (!currentRole) return;
+        if (!confirm('确认删除角色「' + currentRole.roleName + '」？')) return;
+        try {
+            await CMS_API.del('/roles/' + currentRole.roleId);
+            CMS_UI.toast('已删除', 'success');
+            currentRole = null;
+            await load();
+        } catch (e) { CMS_UI.toast(e.message, 'error'); }
+    });
+    $('savePermBtn').addEventListener('click', async function () {
+        if (!currentRole) return;
+        const ids = Array.from(document.querySelectorAll('.perm-check:checked')).map(function (el) {
+            return Number(el.value);
+        });
+        try {
+            await CMS_API.put('/roles/' + currentRole.roleId + '/permissions', {permIds: ids});
+            CMS_UI.toast('权限已保存，相关用户需重新登录', 'success');
+            $('permHint').textContent = '当前已选 ' + ids.length + ' 项权限';
+        } catch (e) { CMS_UI.toast(e.message, 'error'); }
+    });
+    $('saveRoleBtn').addEventListener('click', saveRole);
+
+    (async function () {
+        try {
+            await CMS_UI.initShell('roles');
+            if (!CMS_UI.requirePerm('system:role:view')) return;
+            tree = await CMS_API.get('/permissions/tree');
+            renderTree();
+            await load();
+            if (window.innerWidth < 900) document.getElementById('roleGrid').style.gridTemplateColumns = '1fr';
+        } catch (e) {
+            if (e.status !== 401) CMS_UI.toast(e.message, 'error');
+        }
+    })();
+})();
+</script>
+</body>
+</html>
