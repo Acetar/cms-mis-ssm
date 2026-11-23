@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>个人中心 · CMS 内容管理系统</title>
+    <link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<header class="topbar">
+    <div class="brand"><a href="index.html">CMS</a><span class="crumb">个人中心</span></div>
+    <div class="user"><span id="userName"></span><span id="userRole"></span><a href="profile.html">修改密码</a><a href="#" id="logoutLink">退出</a></div>
+</header>
+<div class="layout">
+    <aside class="sidebar">
+        <a href="index.html" data-page="index">工作台</a>
+        <div class="nav-group">内容管理</div>
+        <a href="articles.html" data-page="articles" data-perm="cms:article:view">文章管理</a>
+        <a href="categories.html" data-page="categories" data-perm="cms:category:update">分类管理</a>
+        <div class="nav-group" data-perm="system:user:view">系统管理</div>
+        <a href="users.html" data-page="users" data-perm="system:user:view">用户管理</a>
+        <a href="roles.html" data-page="roles" data-perm="system:role:view">角色权限</a>
+        <div class="nav-group" data-perm="log:view">审计</div>
+        <a href="logs.html" data-page="logs" data-perm="log:view">日志审计</a>
+    </aside>
+    <main class="content">
+        <div class="page-head"><div><h1>个人中心</h1></div></div>
+        <div style="display:grid;grid-template-columns:360px minmax(0,1fr);gap:18px" id="profileGrid">
+            <section class="panel">
+                <div class="panel-title">账号信息</div>
+                <div class="help" style="line-height:2.2">
+                    <div>用户名：<span id="profileUsername">—</span></div>
+                    <div>昵称：<span id="profileNickname">—</span></div>
+                    <div>角色：<span id="profileRoles">—</span></div>
+                </div>
+            </section>
+            <section class="panel">
+                <div class="panel-title">修改密码</div>
+                <div class="form-grid">
+                    <div class="field full">
+                        <label>原密码 <span style="color:#c00000">*</span></label>
+                        <input id="oldPassword" type="password" autocomplete="current-password" placeholder="请输入当前密码">
+                    </div>
+                    <div class="field">
+                        <label>新密码 <span style="color:#c00000">*</span></label>
+                        <input id="newPassword" type="password" autocomplete="new-password" placeholder="8–64 位，含字母和数字">
+                    </div>
+                    <div class="field">
+                        <label>确认新密码 <span style="color:#c00000">*</span></label>
+                        <input id="confirmPassword" type="password" autocomplete="new-password" placeholder="再次输入新密码">
+                    </div>
+                </div>
+                <div class="error-text" id="passwordError"></div>
+                <div class="form-actions">
+                    <button class="btn primary" id="changePasswordBtn">保存新密码</button>
+                    <span class="help">修改成功后需要重新登录。</span>
+                </div>
+            </section>
+        </div>
+    </main>
+</div>
+
+<script src="assets/api.js"></script>
+<script src="assets/app.js"></script>
+<script>
+(function () {
+    const $ = function (id) { return document.getElementById(id); };
+    const ROLE_LABELS = {SUPER_ADMIN: '超级管理员', EDITOR: '内容编辑', AUDITOR: '审核员', AUTHOR: '作者'};
+
+    $('changePasswordBtn').addEventListener('click', async function () {
+        $('passwordError').textContent = '';
+        const oldPassword = $('oldPassword').value;
+        const newPassword = $('newPassword').value;
+        const confirmPassword = $('confirmPassword').value;
+        if (!oldPassword) { $('passwordError').textContent = '请输入原密码'; return; }
+        if (newPassword.length < 8) { $('passwordError').textContent = '新密码至少 8 位'; return; }
+        if (!/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword)) {
+            $('passwordError').textContent = '新密码必须同时包含字母和数字';
+            return;
+        }
+        if (newPassword !== confirmPassword) { $('passwordError').textContent = '两次输入的新密码不一致'; return; }
+        try {
+            await CMS_API.put('/auth/password', {
+                oldPassword: oldPassword,
+                newPassword: newPassword,
+                confirmPassword: confirmPassword
+            });
+            CMS_UI.toast('密码已修改，请重新登录', 'success');
+            setTimeout(function () { window.location.href = 'login.html'; }, 900);
+        } catch (e) { $('passwordError').textContent = e.message; }
+    });
+
+    (async function () {
+        try {
+            const user = await CMS_UI.initShell(null);
+            $('profileUsername').textContent = user.username;
+            $('profileNickname').textContent = user.nickname || '—';
+            $('profileRoles').textContent = (user.roles || []).map(function (r) {
+                return ROLE_LABELS[r] || r;
+            }).join(' / ') || '—';
+            if (window.innerWidth < 900) {
+                document.getElementById('profileGrid').style.gridTemplateColumns = '1fr';
+            }
+        } catch (e) {
+            if (e.status !== 401) CMS_UI.toast(e.message, 'error');
+        }
+    })();
+})();
+</script>
+</body>
+</html>
