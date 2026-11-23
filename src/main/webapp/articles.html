@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>文章管理 · CMS 内容管理系统</title>
+    <link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<header class="topbar">
+    <div class="brand"><a href="index.html">CMS</a><span class="crumb">内容管理 / 文章管理</span></div>
+    <div class="user"><span id="userName"></span><span id="userRole"></span><a href="profile.html">修改密码</a><a href="#" id="logoutLink">退出</a></div>
+</header>
+<div class="layout">
+    <aside class="sidebar">
+        <a href="index.html" data-page="index">工作台</a>
+        <div class="nav-group">内容管理</div>
+        <a href="articles.html" data-page="articles" data-perm="cms:article:view">文章管理</a>
+        <a href="categories.html" data-page="categories" data-perm="cms:category:update">分类管理</a>
+        <div class="nav-group" data-perm="system:user:view">系统管理</div>
+        <a href="users.html" data-page="users" data-perm="system:user:view">用户管理</a>
+        <a href="roles.html" data-page="roles" data-perm="system:role:view">角色权限</a>
+        <div class="nav-group" data-perm="log:view">审计</div>
+        <a href="logs.html" data-page="logs" data-perm="log:view">日志审计</a>
+    </aside>
+    <main class="content">
+        <div class="page-head">
+            <div><h1>文章管理</h1></div>
+            <a class="btn primary" href="article-edit.html" data-perm="cms:article:create">＋ 新建文章</a>
+        </div>
+
+        <section class="panel">
+            <div class="toolbar">
+                <div class="field"><label>关键词</label><input id="keyword" type="text" placeholder="标题 / 摘要"></div>
+                <div class="field"><label>分类</label><select id="categoryFilter"></select></div>
+                <div class="field"><label>状态</label>
+                    <select id="statusFilter">
+                        <option value="">全部状态</option>
+                        <option value="0">草稿</option>
+                        <option value="1">待审核</option>
+                        <option value="2">已发布</option>
+                        <option value="3">已驳回</option>
+                        <option value="4">已下架</option>
+                    </select>
+                </div>
+                <div class="field" id="authorFilterWrap"><label>作者编号</label><input id="authorFilter" type="number" min="1" placeholder="全部作者"></div>
+                <div class="field"><label>开始日期</label><input id="startDate" type="date"></div>
+                <div class="field"><label>结束日期</label><input id="endDate" type="date"></div>
+                <div class="field"><label>排序字段</label>
+                    <select id="sortBy">
+                        <option value="publishTime">发布时间</option>
+                        <option value="createTime">创建时间</option>
+                        <option value="viewCount">浏览量</option>
+                        <option value="sort">排序值</option>
+                    </select>
+                </div>
+                <div class="field"><label>排序方向</label>
+                    <select id="sortOrder">
+                        <option value="desc">降序</option>
+                        <option value="asc">升序</option>
+                    </select>
+                </div>
+                <div class="field"><label>&nbsp;</label><button class="btn primary" id="searchBtn">查询</button></div>
+                <div class="field"><label>&nbsp;</label><button class="btn" id="resetBtn">重置</button></div>
+            </div>
+            <div class="toolbar">
+                <span style="font-weight:700;color:#1f3864">文章列表</span>
+                <div class="spacer"></div>
+                <span class="help" id="selectedInfo">已选 0 篇</span>
+                <button class="btn small" id="batchPublishBtn" data-perm="cms:article:publish">批量发布</button>
+                <button class="btn small" id="batchOfflineBtn" data-perm="cms:article:publish">批量下架</button>
+                <button class="btn small danger" id="batchDeleteBtn" data-perm="cms:article:delete">批量删除</button>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr>
+                        <th style="width:36px"><input type="checkbox" id="selectAll"></th>
+                        <th>标题</th><th>分类</th><th>作者</th><th>状态</th><th>浏览</th><th>发布时间</th><th>操作</th>
+                    </tr></thead>
+                    <tbody id="articleRows"><tr><td colspan="8" class="empty">加载中…</td></tr></tbody>
+                </table>
+            </div>
+            <div class="pagination">
+                <span class="page-info" id="pageInfo">共 0 条</span>
+                <button id="prevBtn">‹</button>
+                <span id="pageNumbers"></span>
+                <button id="nextBtn">›</button>
+                <select id="sizeSelect" style="min-height:30px;padding:3px 6px">
+                    <option value="10">10 条/页</option>
+                    <option value="20">20 条/页</option>
+                    <option value="50">50 条/页</option>
+                </select>
+            </div>
+        </section>
+    </main>
+</div>
+
+<div class="modal" id="auditModal">
+    <div class="modal-box wide">
+        <div class="modal-head"><h2 id="auditTitle">审核文章</h2><button class="modal-close" data-close="auditModal">×</button></div>
+        <div id="auditMeta" class="help" style="margin-bottom:10px"></div>
+        <div id="auditContent" class="article-content" style="background:#fafbfd;border:1px solid #edf0f5;border-radius:6px;padding:14px 18px;max-height:320px;overflow:auto"></div>
+        <div class="field" id="auditRemarkField" style="margin-top:12px"><label>审核意见（驳回时必填）</label><textarea id="auditRemark" placeholder="请填写审核意见，最多 500 字"></textarea></div>
+        <div class="error-text" id="auditError"></div>
+        <div class="modal-foot">
+            <button class="btn" data-close="auditModal">取消</button>
+            <button class="btn danger" id="rejectBtn">驳回</button>
+            <button class="btn primary" id="approveBtn">通过并发布</button>
+        </div>
+    </div>
+</div>
+
+<script src="assets/api.js"></script>
+<script src="assets/app.js"></script>
+<script>
+(function () {
+    let page = 1;
+    let size = 10;
+    let total = 0;
+    let pages = 0;
+    let items = [];
+    let selected = new Set();
+    let currentAudit = null;
+    let categoryTree = [];
+
+    const $ = function (id) { return document.getElementById(id); };
+
+    function statusClass(status) { return CMS_UI.statusBadge(status); }
+
+    function canEdit(item) {
+        if (item.status === 1) return false;
+        if (CMS_UI.isAdmin() || CMS_UI.isEditor()) return true;
+        return CMS_UI.isAuthorOnly() && item.authorId === CMS_UI.user.userId &&
+            (item.status === 0 || item.status === 3);
+    }
+
+    function canAudit(item) {
+        return (CMS_UI.isAdmin() || CMS_UI.isAuditor()) && item.status === 1;
+    }
+
+    function canPublish(item) {
+        return (CMS_UI.isAdmin() || CMS_UI.isAuditor()) && (item.status === 1 || item.status === 4);
+    }
+
+    function canDelete(item) {
+        if (item.status === 1) return false;
+        if (CMS_UI.isAdmin()) return true;
+        return CMS_UI.isEditor() && item.status !== 2;
+    }
+
+    function actions(item) {
+        let html = '';
+        if (canAudit(item)) html += '<button class="btn small primary" data-action="audit" data-id="' + item.articleId + '">审核</button> ';
+        else html += '<button class="btn small" data-action="view" data-id="' + item.articleId + '">查看</button> ';
+        if (canEdit(item)) html += '<button class="btn small" data-action="edit" data-id="' + item.articleId + '">编辑</button> ';
+        if ((item.status === 0 || item.status === 3) && (CMS_UI.isAdmin() || CMS_UI.isEditor() ||
+            (CMS_UI.isAuthorOnly() && item.authorId === CMS_UI.user.userId))) {
+            html += '<button class="btn small" data-action="submit" data-id="' + item.articleId + '">提交</button> ';
+        }
+        if (canPublish(item)) {
+            html += '<button class="btn small" data-action="publish" data-id="' + item.articleId + '">' +
+                (item.status === 1 ? '发布' : '重新发布') + '</button> ';
+        }
+        if (item.status === 2 && (CMS_UI.isAdmin() || CMS_UI.isAuditor())) {
+            html += '<button class="btn small" data-action="offline" data-id="' + item.articleId + '">下架</button> ';
+        }
+        if (canDelete(item)) html += '<button class="btn small danger" data-action="delete" data-id="' + item.articleId + '">删除</button>';
+        return html;
+    }
+
+    function render() {
+        const tbody = $('articleRows');
+        if (!items.length) {
+            tbody.innerHTML = '<tr><td colspan="8" class="empty"><div class="big">暂无文章</div>' +
+                (CMS_UI.hasPerm('cms:article:create') ? '<a class="btn primary" href="article-edit.html">去新建</a>' : '') +
+                '</td></tr>';
+        } else {
+            tbody.innerHTML = items.map(function (item) {
+                return '<tr>' +
+                    '<td><input type="checkbox" class="row-check" data-id="' + item.articleId + '"' +
+                    (selected.has(item.articleId) ? ' checked' : '') + '></td>' +
+                    '<td><a href="article-edit.html?id=' + item.articleId + '">' + CMS_UI.escapeHtml(item.title) + '</a>' +
+                    (item.isTop === 1 ? ' <span class="badge status-pending">置顶</span>' : '') + '</td>' +
+                    '<td>' + CMS_UI.escapeHtml(item.categoryName) + '</td>' +
+                    '<td>' + CMS_UI.escapeHtml(item.authorName) + '</td>' +
+                    '<td>' + statusClass(item.status) + '</td>' +
+                    '<td>' + (item.viewCount || 0) + '</td>' +
+                    '<td>' + CMS_UI.formatDateTime(item.publishTime) + '</td>' +
+                    '<td style="white-space:nowrap">' + actions(item) + '</td>' +
+                    '</tr>';
+            }).join('');
+        }
+        $('selectedInfo').textContent = '已选 ' + selected.size + ' 篇';
+        const start = total === 0 ? 0 : (page - 1) * size + 1;
+        const end = Math.min(page * size, total);
+        $('pageInfo').textContent = '共 ' + total + ' 条，当前 ' + start + '–' + end;
+        $('prevBtn').disabled = page <= 1;
+        $('nextBtn').disabled = page >= pages;
+        let nums = '';
+        const from = Math.max(1, page - 2);
+        const to = Math.min(pages, from + 4);
+        for (let i = from; i <= to; i++) {
+            nums += '<button class="' + (i === page ? 'active' : '') + '" data-page="' + i + '">' + i + '</button>';
+        }
+        $('pageNumbers').innerHTML = nums;
+    }
+
+    async function load() {
+        const params = {
+            page: page,
+            size: size,
+            keyword: $('keyword').value.trim() || null,
+            categoryId: $('categoryFilter').value || null,
+            status: $('statusFilter').value === '' ? null : $('statusFilter').value,
+            authorId: $('authorFilterWrap').style.display === 'none' ? null : ($('authorFilter').value || null),
+            sortBy: $('sortBy').value,
+            sortOrder: $('sortOrder').value
+        };
+        if ($('startDate').value) params.startTime = $('startDate').value + ' 00:00:00';
+        if ($('endDate').value) params.endTime = $('endDate').value + ' 23:59:59';
+        try {
+            const data = await CMS_API.get('/articles', params);
+            items = data.records || [];
+            total = data.total || 0;
+            pages = data.pages || 0;
+            selected.clear();
+            render();
+        } catch (e) {
+            $('articleRows').innerHTML = '<tr><td colspan="8" class="empty">' + CMS_UI.escapeHtml(e.message) + '</td></tr>';
+        }
+    }
+
+    async function loadCategories() {
+        try {
+            categoryTree = await CMS_API.get('/categories/tree', {withArticleCount: false});
+            $('categoryFilter').innerHTML = CMS_UI.categoryOptions(categoryTree, null, true);
+        } catch (e) {
+            $('categoryFilter').innerHTML = '<option value="">全部分类</option>';
+        }
+    }
+
+    async function openAudit(id) {
+        try {
+            const article = await CMS_API.get('/articles/' + id);
+            currentAudit = article;
+            $('auditTitle').textContent = article.title;
+            $('auditMeta').textContent = '分类：' + (article.categoryName || '—') + '　作者：' +
+                (article.authorName || '—');
+            $('auditContent').innerHTML = CMS_UI.sanitizeHtml(article.content);
+            $('auditRemark').value = article.auditRemark || '';
+            $('auditError').textContent = '';
+            const canAudit = (CMS_UI.isAdmin() || CMS_UI.isAuditor()) && article.status === 1;
+            $('approveBtn').style.display = canAudit ? '' : 'none';
+            $('rejectBtn').style.display = canAudit ? '' : 'none';
+            $('auditRemarkField').style.display = canAudit ? '' : 'none';
+            CMS_UI.openModal('auditModal');
+        } catch (e) { CMS_UI.toast(e.message, 'error'); }
+    }
+
+    async function doAudit(approved) {
+        if (!currentAudit) return;
+        const remark = $('auditRemark').value.trim();
+        if (!approved && !remark) {
+            $('auditError').textContent = '驳回时必须填写审核意见';
+            return;
+        }
+        try {
+            await CMS_API.put('/articles/' + currentAudit.articleId + '/audit', {
+                approved: approved,
+                remark: remark,
+                version: currentAudit.version
+            });
+            CMS_UI.closeModal('auditModal');
+            CMS_UI.toast(approved ? '审核通过，文章已发布' : '已驳回', 'success');
+            await load();
+        } catch (e) { $('auditError').textContent = e.message; }
+    }
+
+    async function action(name, id) {
+        if (name === 'audit') { openAudit(id); return; }
+        if (name === 'view') { openAudit(id); return; }
+        if (name === 'edit') { window.location.href = 'article-edit.html?id=' + id; return; }
+        if (name === 'submit') {
+            if (!confirm('确认提交审核？提交后作者不可编辑。')) return;
+            try {
+                await CMS_API.put('/articles/' + id + '/submit');
+                CMS_UI.toast('已提交审核', 'success');
+                await load();
+            } catch (e) { CMS_UI.toast(e.message, 'error'); }
+            return;
+        }
+        if (name === 'publish') {
+            if (!confirm('确认发布这篇文章？')) return;
+            try {
+                await CMS_API.put('/articles/batch/publish', {ids: [id]});
+                CMS_UI.toast('已发布', 'success');
+                await load();
+            } catch (e) { CMS_UI.toast(e.message, 'error'); }
+            return;
+        }
+        if (name === 'offline') {
+            if (!confirm('确认下架这篇文章？')) return;
+            try {
+                const detail = await CMS_API.get('/articles/' + id);
+                await CMS_API.put('/articles/' + id + '/offline', {version: detail.version});
+                CMS_UI.toast('已下架', 'success');
+                await load();
+            } catch (e) { CMS_UI.toast(e.message, 'error'); }
+            return;
+        }
+        if (name === 'delete') {
+            if (!confirm('确认删除这篇文章？删除后列表不可见。')) return;
+            try {
+                await CMS_API.del('/articles/' + id);
+                CMS_UI.toast('已删除', 'success');
+                await load();
+            } catch (e) { CMS_UI.toast(e.message, 'error'); }
+        }
+    }
+
+    async function batch(name) {
+        const ids = Array.from(selected);
+        if (!ids.length) { CMS_UI.toast('请先选择文章', 'error'); return; }
+        const labels = {publish: '批量发布', offline: '批量下架', delete: '批量删除'};
+        if (!confirm('确认' + labels[name] + ' ' + ids.length + ' 篇文章？')) return;
+        try {
+            if (name === 'delete') {
+                await CMS_API.del('/articles', {ids: ids});
+            } else {
+                await CMS_API.put('/articles/batch/' + name, {ids: ids});
+            }
+            CMS_UI.toast(labels[name] + '成功', 'success');
+            await load();
+        } catch (e) { CMS_UI.toast(e.message, 'error'); }
+    }
+
+    document.addEventListener('click', function (e) {
+        const close = e.target.getAttribute('data-close');
+        if (close) CMS_UI.closeModal(close);
+        const actionEl = e.target.closest('[data-action]');
+        if (actionEl) action(actionEl.getAttribute('data-action'), actionEl.getAttribute('data-id'));
+        const pageEl = e.target.closest('#pageNumbers button');
+        if (pageEl) { page = Number(pageEl.getAttribute('data-page')); load(); }
+        const check = e.target.closest('.row-check');
+        if (check) {
+            const id = Number(check.getAttribute('data-id'));
+            if (check.checked) selected.add(id); else selected.delete(id);
+            $('selectedInfo').textContent = '已选 ' + selected.size + ' 篇';
+        }
+    });
+
+    $('selectAll').addEventListener('change', function (e) {
+        selected.clear();
+        if (e.target.checked) items.forEach(function (item) { selected.add(item.articleId); });
+        document.querySelectorAll('.row-check').forEach(function (c) {
+            c.checked = e.target.checked;
+        });
+        $('selectedInfo').textContent = '已选 ' + selected.size + ' 篇';
+    });
+
+    $('searchBtn').addEventListener('click', function () { page = 1; load(); });
+    $('resetBtn').addEventListener('click', function () {
+        $('keyword').value = '';
+        $('categoryFilter').value = '';
+        $('statusFilter').value = '';
+        $('authorFilter').value = '';
+        $('startDate').value = '';
+        $('endDate').value = '';
+        $('sortBy').value = 'publishTime';
+        $('sortOrder').value = 'desc';
+        page = 1;
+        load();
+    });
+    $('sortBy').addEventListener('change', function () { page = 1; load(); });
+    $('sortOrder').addEventListener('change', function () { page = 1; load(); });
+    $('prevBtn').addEventListener('click', function () { if (page > 1) { page--; load(); } });
+    $('nextBtn').addEventListener('click', function () { if (page < pages) { page++; load(); } });
+    $('sizeSelect').addEventListener('change', function (e) { size = Number(e.target.value); page = 1; load(); });
+    $('batchPublishBtn').addEventListener('click', function () { batch('publish'); });
+    $('batchOfflineBtn').addEventListener('click', function () { batch('offline'); });
+    $('batchDeleteBtn').addEventListener('click', function () { batch('delete'); });
+    $('approveBtn').addEventListener('click', function () { doAudit(true); });
+    $('rejectBtn').addEventListener('click', function () { doAudit(false); });
+
+    (async function () {
+        try {
+            await CMS_UI.initShell('articles');
+            if (CMS_UI.isAuthorOnly()) $('authorFilterWrap').style.display = 'none';
+            const status = CMS_UI.query('status');
+            if (status !== null && status !== '') $('statusFilter').value = status;
+            await loadCategories();
+            await load();
+        } catch (e) {
+            if (e.status !== 401) CMS_UI.toast(e.message, 'error');
+        }
+    })();
+})();
+</script>
+</body>
+</html>

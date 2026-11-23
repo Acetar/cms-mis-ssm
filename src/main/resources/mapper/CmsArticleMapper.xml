@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lab.cms.mapper.CmsArticleMapper">
+
+    <select id="selectArticlePage" resultType="com.lab.cms.vo.ArticleListItemVO">
+        SELECT a.article_id,
+               a.title,
+               a.summary,
+               a.cover_image,
+               a.status,
+               a.is_top,
+               a.is_recommend,
+               a.view_count,
+               a.publish_time,
+               a.create_time,
+               a.update_time,
+               c.category_id,
+               c.category_name,
+               u.user_id AS author_id,
+               u.nickname AS author_name,
+               au.nickname AS auditor_name
+        FROM cms_article a
+        JOIN cms_category c ON c.category_id = a.category_id
+        JOIN sys_user u ON u.user_id = a.author_id
+        LEFT JOIN sys_user au ON au.user_id = a.audit_user_id
+        <where>
+            a.deleted = 0
+            <if test="q.status != null">
+                AND a.status = #{q.status}
+            </if>
+            <if test="categoryIds != null and categoryIds.size() > 0">
+                AND a.category_id IN
+                <foreach collection="categoryIds" item="cid" open="(" separator="," close=")">
+                    #{cid}
+                </foreach>
+            </if>
+            <if test="q.keyword != null and q.keyword != ''">
+                AND (a.title LIKE CONCAT('%', #{q.keyword}, '%')
+                     OR a.summary LIKE CONCAT('%', #{q.keyword}, '%'))
+            </if>
+            <if test="authorId != null">
+                AND a.author_id = #{authorId}
+            </if>
+            <if test="q.startTime != null">
+                AND a.create_time &gt;= #{q.startTime}
+            </if>
+            <if test="q.endTime != null">
+                AND a.create_time &lt;= #{q.endTime}
+            </if>
+        </where>
+        ORDER BY ${orderBy}
+    </select>
+
+    <select id="selectStatusCounts" resultType="com.lab.cms.vo.StatusCountVO">
+        SELECT status, COUNT(*) AS `count`
+        FROM cms_article
+        WHERE deleted = 0
+        <if test="authorId != null">
+            AND author_id = #{authorId}
+        </if>
+        GROUP BY status
+    </select>
+
+    <select id="selectCategoryCounts" resultType="com.lab.cms.vo.CategoryCountVO">
+        SELECT a.category_id,
+               c.category_name,
+               COUNT(*) AS `count`
+        FROM cms_article a
+        JOIN cms_category c ON c.category_id = a.category_id
+        WHERE a.deleted = 0
+        <if test="authorId != null">
+            AND a.author_id = #{authorId}
+        </if>
+        GROUP BY a.category_id, c.category_name
+        ORDER BY `count` DESC
+    </select>
+
+    <update id="increaseViewCount">
+        UPDATE cms_article
+        SET view_count = view_count + 1
+        WHERE article_id = #{articleId}
+          AND deleted = 0
+    </update>
+</mapper>
