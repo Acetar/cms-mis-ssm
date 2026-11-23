@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>编辑文章 · CMS 内容管理系统</title>
+    <link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<header class="topbar">
+    <div class="brand"><a href="index.html">CMS</a><span class="crumb">内容管理 / 文章编辑</span></div>
+    <div class="user"><span id="userName"></span><span id="userRole"></span><a href="profile.html">修改密码</a><a href="#" id="logoutLink">退出</a></div>
+</header>
+<div class="layout">
+    <aside class="sidebar">
+        <a href="index.html" data-page="index">工作台</a>
+        <div class="nav-group">内容管理</div>
+        <a href="articles.html" data-page="articles" data-perm="cms:article:view">文章管理</a>
+        <a href="categories.html" data-page="categories" data-perm="cms:category:update">分类管理</a>
+        <div class="nav-group" data-perm="system:user:view">系统管理</div>
+        <a href="users.html" data-page="users" data-perm="system:user:view">用户管理</a>
+        <a href="roles.html" data-page="roles" data-perm="system:role:view">角色权限</a>
+        <div class="nav-group" data-perm="log:view">审计</div>
+        <a href="logs.html" data-page="logs" data-perm="log:view">日志审计</a>
+    </aside>
+    <main class="content">
+        <div class="page-head">
+            <div><h1 id="pageTitle">新建文章</h1><div class="sub" id="pageSub"></div></div>
+            <a class="btn" href="articles.html">返回列表</a>
+        </div>
+
+        <div style="display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px" id="editGrid">
+            <section class="panel">
+                <div class="form-grid">
+                    <div class="field full">
+                        <label>标题 <span style="color:#c00000">*</span></label>
+                        <input id="title" type="text" maxlength="200" placeholder="请输入文章标题（1–200 字）">
+                    </div>
+                    <div class="field">
+                        <label>分类 <span style="color:#c00000">*</span></label>
+                        <select id="categoryId"></select>
+                    </div>
+                    <div class="field" id="sortField">
+                        <label>排序值</label>
+                        <input id="sort" type="number" value="0">
+                    </div>
+                    <div class="field full">
+                        <label>摘要（≤500 字，留空自动从正文生成）</label>
+                        <textarea id="summary" maxlength="500" style="min-height:70px"></textarea>
+                    </div>
+                    <div class="field full" id="coverField">
+                        <label>封面图 URL</label>
+                        <input id="coverImage" type="text" maxlength="500" placeholder="https://example.com/cover.jpg">
+                    </div>
+                    <div class="field" id="isTopField">
+                        <label>置顶</label>
+                        <select id="isTop"><option value="0">否</option><option value="1">是</option></select>
+                    </div>
+                    <div class="field" id="isRecommendField">
+                        <label>推荐</label>
+                        <select id="isRecommend"><option value="0">否</option><option value="1">是</option></select>
+                    </div>
+                    <div class="field full">
+                        <label>正文 <span style="color:#c00000">*</span></label>
+                        <div class="rich-editor">
+                            <div class="rich-toolbar" id="richToolbar">
+                                <button type="button" data-cmd="bold" title="加粗"><b>加粗</b></button>
+                                <button type="button" data-cmd="italic" title="斜体"><i>斜体</i></button>
+                                <button type="button" data-cmd="underline" title="下划线"><u>下划线</u></button>
+                                <button type="button" data-cmd="h2" title="标题">标题</button>
+                                <button type="button" data-cmd="ul" title="无序列表">• 列表</button>
+                                <button type="button" data-cmd="ol" title="有序列表">1. 列表</button>
+                                <button type="button" data-cmd="quote" title="引用">引用</button>
+                                <button type="button" data-cmd="link" title="链接">链接</button>
+                                <button type="button" data-cmd="clear" title="清除格式">清除格式</button>
+                            </div>
+                            <div id="contentEditor" class="editor-body" contenteditable="true"
+                                 data-placeholder="请输入正文内容"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="error-text" id="formError"></div>
+                <div class="form-actions">
+                    <button class="btn primary" id="saveBtn">保存草稿</button>
+                    <button class="btn" id="submitBtn">提交审核</button>
+                    <button class="btn" id="previewBtn">预览</button>
+                    <a class="btn" href="articles.html">取消</a>
+                </div>
+            </section>
+
+            <aside class="panel" style="height:fit-content">
+                <div class="panel-title">文章状态</div>
+                <div id="statusPanel" class="help" style="line-height:2">
+                    <div>当前状态：<span id="statusText">草稿</span></div>
+                    <div id="authorRow">作者：<span id="authorName">—</span></div>
+                    <div id="createTimeRow">创建时间：<span id="createTime">—</span></div>
+                    <div id="auditorRow">审核人：<span id="auditorName">—</span></div>
+                    <div id="auditRemarkRow">审核意见：<span id="auditRemark">—</span></div>
+                    <div id="viewCountRow">浏览量：<span id="viewCount">0</span></div>
+                </div>
+            </aside>
+        </div>
+    </main>
+</div>
+
+<div class="modal" id="previewModal">
+    <div class="modal-box wide">
+        <div class="modal-head"><h2 id="previewTitle">文章预览</h2><button class="modal-close" data-close="previewModal">×</button></div>
+        <div class="help" id="previewMeta" style="margin-bottom:10px"></div>
+        <div id="previewContent" class="article-content" style="background:#fafbfd;border:1px solid #edf0f5;border-radius:6px;padding:16px 20px;max-height:460px;overflow:auto"></div>
+        <div class="modal-foot"><button class="btn" data-close="previewModal">关闭</button></div>
+    </div>
+</div>
+
+<script src="assets/api.js"></script>
+<script src="assets/app.js"></script>
+<script>
+(function () {
+    const $ = function (id) { return document.getElementById(id); };
+    let articleId = CMS_UI.query('id');
+    let version = null;
+    let currentStatus = 0;
+    let readOnly = false;
+
+
+    function initEditorToolbar() {
+        const toolbar = $('richToolbar');
+        if (!toolbar) return;
+        toolbar.addEventListener('mousedown', function (e) {
+            if (e.target.closest('button')) e.preventDefault();
+        });
+        toolbar.addEventListener('click', function (e) {
+            const button = e.target.closest('button');
+            if (!button) return;
+            const cmd = button.getAttribute('data-cmd');
+            const editor = $('contentEditor');
+            editor.focus();
+            if (cmd === 'bold') document.execCommand('bold');
+            if (cmd === 'italic') document.execCommand('italic');
+            if (cmd === 'underline') document.execCommand('underline');
+            if (cmd === 'h2') document.execCommand('formatBlock', false, 'H2');
+            if (cmd === 'ul') document.execCommand('insertUnorderedList');
+            if (cmd === 'ol') document.execCommand('insertOrderedList');
+            if (cmd === 'quote') document.execCommand('formatBlock', false, 'BLOCKQUOTE');
+            if (cmd === 'clear') document.execCommand('removeFormat');
+            if (cmd === 'link') {
+                const url = prompt('请输入链接地址', 'https://');
+                if (url) document.execCommand('createLink', false, url);
+            }
+        });
+    }
+
+    async function loadCategories() {
+        const tree = await CMS_API.get('/categories/tree', {onlyEnabled: true, withArticleCount: false});
+        $('categoryId').innerHTML = CMS_UI.categoryOptions(tree, null, false);
+    }
+
+    function fill(article) {
+        currentStatus = article.status;
+        version = article.version;
+        $('pageTitle').textContent = '编辑文章';
+        $('pageSub').textContent = '';
+        $('title').value = article.title || '';
+        $('summary').value = article.summary || '';
+        $('coverImage').value = article.coverImage || '';
+        $('contentEditor').innerHTML = CMS_UI.sanitizeHtml(article.content || '');
+        $('sort').value = article.sort || 0;
+        $('isTop').value = String(article.isTop || 0);
+        $('isRecommend').value = String(article.isRecommend || 0);
+        $('statusText').textContent = CMS_UI.statusText(article.status);
+        const authorMode = CMS_UI.isAuthorOnly();
+        const hasArticle = !!articleId;
+        if (!hasArticle || authorMode) {
+            ['authorRow', 'createTimeRow', 'auditorRow', 'viewCountRow'].forEach(function (id) {
+                if ($(id)) $(id).style.display = 'none';
+            });
+        }
+        if (authorMode && article.status !== 3) {
+            if ($('auditRemarkRow')) $('auditRemarkRow').style.display = 'none';
+        }
+        $('authorName').textContent = article.authorName || '—';
+        $('createTime').textContent = CMS_UI.formatDateTime(article.createTime);
+        $('auditorName').textContent = article.auditorName || '—';
+        $('auditRemark').textContent = article.auditRemark || '—';
+        $('viewCount').textContent = article.viewCount || 0;
+        const select = $('categoryId');
+        if (article.categoryId) select.value = String(article.categoryId);
+
+        readOnly = article.status === 1;
+        if (readOnly) {
+            ['title', 'summary', 'coverImage', 'sort', 'isTop', 'isRecommend', 'categoryId'].forEach(function (id) {
+                $(id).disabled = true;
+            });
+            $('contentEditor').contentEditable = 'false';
+            $('richToolbar').style.display = 'none';
+            $('saveBtn').disabled = true;
+            $('submitBtn').disabled = true;
+            $('formError').textContent = '待审核文章不可编辑，请等待审核员处理。';
+        } else {
+            $('contentEditor').contentEditable = 'true';
+            $('richToolbar').style.display = 'flex';
+        }
+        if (article.status === 2 || article.status === 4) {
+            $('submitBtn').style.display = 'none';
+        }
+    }
+
+    function body() {
+        return {
+            title: $('title').value.trim(),
+            summary: $('summary').value.trim() || null,
+            content: $('contentEditor').innerHTML.trim(),
+            coverImage: $('coverImage').value.trim() || null,
+            categoryId: Number($('categoryId').value),
+            isTop: Number($('isTop').value),
+            isRecommend: Number($('isRecommend').value),
+            sort: Number($('sort').value || 0),
+            version: version
+        };
+    }
+
+    async function save() {
+        $('formError').textContent = '';
+        const data = body();
+        if (!data.title) { $('formError').textContent = '标题不能为空'; return null; }
+        if (!$('contentEditor').innerText.trim()) { $('formError').textContent = '正文不能为空'; return null; }
+        if (!data.categoryId) { $('formError').textContent = '请选择分类'; return null; }
+        if (articleId) {
+            const result = await CMS_API.put('/articles/' + articleId, data);
+            version = result.version;
+            currentStatus = result.status;
+            $('statusText').textContent = CMS_UI.statusText(result.status);
+            return result;
+        }
+        const result = await CMS_API.post('/articles', data);
+        articleId = result.articleId;
+        version = result.version;
+        currentStatus = result.status;
+        window.history.replaceState(null, '', 'article-edit.html?id=' + articleId);
+        $('pageTitle').textContent = '编辑文章';
+        $('pageSub').textContent = '';
+        return result;
+    }
+
+    $('saveBtn').addEventListener('click', async function () {
+        try {
+            await save();
+            CMS_UI.toast('保存成功', 'success');
+        } catch (e) { $('formError').textContent = e.message; }
+    });
+
+    $('previewBtn').addEventListener('click', function () {
+        const title = $('title').value.trim() || '文章预览';
+        const select = $('categoryId');
+        const category = select.options[select.selectedIndex] ? select.options[select.selectedIndex].text.trim() : '—';
+        $('previewTitle').textContent = title;
+        $('previewMeta').textContent = '分类：' + category + '　作者：' + ((CMS_UI.user && CMS_UI.user.nickname) || '—');
+        const html = CMS_UI.sanitizeHtml($('contentEditor').innerHTML);
+        $('previewContent').innerHTML = html || '<p class="help">暂无正文</p>';
+        CMS_UI.openModal('previewModal');
+    });
+
+    $('submitBtn').addEventListener('click', async function () {
+        if (!confirm('确认提交审核？提交后作者不可编辑。')) return;
+        try {
+            const result = await save();
+            if (!result) return;
+            await CMS_API.put('/articles/' + articleId + '/submit');
+            CMS_UI.toast('已提交审核', 'success');
+            setTimeout(function () { window.location.href = 'articles.html'; }, 500);
+        } catch (e) { $('formError').textContent = e.message; }
+    });
+
+    (async function () {
+        try {
+            await CMS_UI.initShell('articles');
+            initEditorToolbar();
+            if (!CMS_UI.hasPerm('cms:article:create') && !CMS_UI.hasPerm('cms:article:update')) {
+                try { sessionStorage.setItem('cms_flash', '无权限访问该页面'); } catch (e) { }
+                window.location.replace('index.html');
+                return;
+            }
+            await loadCategories();
+            if (!articleId) {
+                ['authorRow', 'createTimeRow', 'auditorRow', 'auditRemarkRow', 'viewCountRow'].forEach(function (id) {
+                    if ($(id)) $(id).style.display = 'none';
+                });
+            }
+            if (articleId) {
+                const article = await CMS_API.get('/articles/' + articleId);
+                if (CMS_UI.isAuthorOnly() && (article.status === 2 || article.status === 4)) {
+                    CMS_UI.toast('该文章当前不可编辑', 'error');
+                    setTimeout(function () { window.location.replace('articles.html'); }, 600);
+                    return;
+                }
+                fill(article);
+            }
+            if (CMS_UI.isAuthorOnly()) {
+                ['coverField', 'sortField', 'isTopField', 'isRecommendField'].forEach(function (id) {
+                    if ($(id)) $(id).style.display = 'none';
+                });
+            }
+            if (window.innerWidth < 900) {
+                document.getElementById('editGrid').style.gridTemplateColumns = '1fr';
+            }
+        } catch (e) {
+            if (e.status !== 401) CMS_UI.toast(e.message, 'error');
+        }
+    })();
+})();
+</script>
+</body>
+</html>
