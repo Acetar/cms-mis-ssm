@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>工作台 · CMS 内容管理系统</title>
+    <link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<header class="topbar">
+    <div class="brand"><a href="index.html">CMS</a><span class="crumb">工作台</span></div>
+    <div class="user"><span id="userName"></span><span id="userRole"></span><a href="profile.html">修改密码</a><a href="#" id="logoutLink">退出</a></div>
+</header>
+<div class="layout">
+    <aside class="sidebar">
+        <a href="index.html" data-page="index">工作台</a>
+        <div class="nav-group">内容管理</div>
+        <a href="articles.html" data-page="articles" data-perm="cms:article:view">文章管理</a>
+        <a href="categories.html" data-page="categories" data-perm="cms:category:update">分类管理</a>
+        <div class="nav-group" data-perm="system:user:view">系统管理</div>
+        <a href="users.html" data-page="users" data-perm="system:user:view">用户管理</a>
+        <a href="roles.html" data-page="roles" data-perm="system:role:view">角色权限</a>
+        <div class="nav-group" data-perm="log:view">审计</div>
+        <a href="logs.html" data-page="logs" data-perm="log:view">日志审计</a>
+    </aside>
+    <main class="content">
+        <div class="page-head">
+            <div>
+                <h1>工作台</h1>
+                
+            </div>
+            <div>
+                <a class="btn primary" href="article-edit.html" data-perm="cms:article:create">＋ 新建文章</a>
+            </div>
+        </div>
+
+        <div class="cards" id="cards">
+            <div class="card"><div class="num" id="total">0</div><div class="label">文章总数</div></div>
+            <div class="card"><div class="num" id="draft">0</div><div class="label">草稿</div></div>
+            <div class="card pending"><div class="num" id="pending">0</div><div class="label">待审核</div></div>
+            <div class="card published"><div class="num" id="published">0</div><div class="label">已发布</div></div>
+            <div class="card rejected"><div class="num" id="rejected">0</div><div class="label">已驳回</div></div>
+            <div class="card"><div class="num" id="offline">0</div><div class="label">已下架</div></div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1.1fr 1fr;gap:18px;margin-top:18px" id="dashboardGrid">
+            <section class="panel">
+                <div class="panel-title">分类分布</div>
+                <div id="categoryBars" class="category-bars"></div>
+            </section>
+            <section class="panel">
+                <div class="panel-title">最近操作</div>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>时间</th><th>用户</th><th>操作</th><th>结果</th></tr></thead>
+                        <tbody id="logRows"><tr><td colspan="4" class="empty">暂无数据</td></tr></tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+
+        <section class="panel" style="margin-top:18px">
+            <div class="panel-title">快捷入口</div>
+            <div class="toolbar" style="margin-bottom:0">
+                <a class="btn" href="articles.html?status=1" data-perm="cms:article:view">待审核文章</a>
+                <a class="btn" href="articles.html?status=2" data-perm="cms:article:view">已发布文章</a>
+                <a class="btn" href="categories.html" data-perm="cms:category:update">分类管理</a>
+                <a class="btn" href="users.html" data-perm="system:user:view">用户管理</a>
+                <a class="btn" href="roles.html" data-perm="system:role:view">角色权限</a>
+                <a class="btn" href="logs.html" data-perm="log:view">日志审计</a>
+            </div>
+        </section>
+    </main>
+</div>
+
+<script src="assets/api.js"></script>
+<script src="assets/app.js"></script>
+<script>
+(async function () {
+    try {
+        await CMS_UI.initShell('index');
+        const data = await CMS_API.get('/dashboard/stats');
+        const counts = data.statusCounts || {};
+        document.getElementById('total').textContent = data.articleTotal || 0;
+        ['draft', 'pending', 'published', 'rejected', 'offline'].forEach(function (key) {
+            const el = document.getElementById(key);
+            if (el) el.textContent = counts[key] || 0;
+        });
+
+        const bars = document.getElementById('categoryBars');
+        if (bars) {
+            const list = data.categoryCounts || [];
+            const max = Math.max.apply(null, list.map(function (x) { return x.count || 0; }).concat([1]));
+            bars.innerHTML = list.length ? list.map(function (item) {
+                const width = Math.max(4, Math.round((item.count || 0) * 100 / max));
+                return '<div class="bar-row"><span class="bar-label">' + CMS_UI.escapeHtml(item.categoryName) +
+                    '</span><div class="bar-track"><div class="bar-fill" style="width:' + width + '%"></div></div>' +
+                    '<span class="bar-count">' + (item.count || 0) + '</span></div>';
+            }).join('') : '<div class="help">暂无分类数据</div>';
+        }
+        const logRows = document.getElementById('logRows');
+        if (!data.recentLogs || data.recentLogs.length === 0) {
+            logRows.innerHTML = '<tr><td colspan="4" class="empty">暂无操作日志</td></tr>';
+        } else {
+            logRows.innerHTML = data.recentLogs.map(function (log) {
+                return '<tr><td>' + CMS_UI.formatDateTime(log.createTime) + '</td><td>' +
+                    CMS_UI.escapeHtml(log.username || '匿名') + '</td><td>' +
+                    CMS_UI.escapeHtml(log.module + ' / ' + log.operation) + '</td><td>' +
+                    (log.status === 1 ? '<span class="badge status-published">成功</span>' :
+                        '<span class="badge status-rejected">失败</span>') + '</td></tr>';
+            }).join('');
+        }
+
+        if (window.innerWidth < 900) {
+            document.getElementById('dashboardGrid').style.gridTemplateColumns = '1fr';
+        }
+    } catch (e) {
+        if (e.status !== 401) CMS_UI.toast(e.message, 'error');
+    }
+})();
+</script>
+</body>
+</html>
