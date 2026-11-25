@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>日志审计 · CMS 内容管理系统</title>
+    <link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<header class="topbar">
+    <div class="brand"><a href="index.html">CMS</a><span class="crumb">审计 / 日志审计</span></div>
+    <div class="user"><span id="userName"></span><span id="userRole"></span><a href="profile.html">修改密码</a><a href="#" id="logoutLink">退出</a></div>
+</header>
+<div class="layout">
+    <aside class="sidebar">
+        <a href="index.html" data-page="index">工作台</a>
+        <div class="nav-group">内容管理</div>
+        <a href="articles.html" data-page="articles" data-perm="cms:article:view">文章管理</a>
+        <a href="categories.html" data-page="categories" data-perm="cms:category:update">分类管理</a>
+        <div class="nav-group" data-perm="system:user:view">系统管理</div>
+        <a href="users.html" data-page="users" data-perm="system:user:view">用户管理</a>
+        <a href="roles.html" data-page="roles" data-perm="system:role:view">角色权限</a>
+        <div class="nav-group" data-perm="log:view">审计</div>
+        <a href="logs.html" data-page="logs" data-perm="log:view">日志审计</a>
+    </aside>
+    <main class="content">
+        <div class="page-head"><div><h1>日志审计</h1></div></div>
+        <section class="panel">
+            <div class="toolbar">
+                <div class="field"><label>用户编号</label><input id="userId" type="number" min="1" placeholder="全部用户"></div>
+                <div class="field"><label>模块</label><input id="module" type="text" placeholder="如 文章管理"></div>
+                <div class="field"><label>结果</label><select id="status"><option value="">全部</option><option value="1">成功</option><option value="0">失败</option></select></div>
+                <div class="field"><label>开始时间</label><input id="startTime" type="datetime-local"></div>
+                <div class="field"><label>结束时间</label><input id="endTime" type="datetime-local"></div>
+                <div class="field"><label>&nbsp;</label><button class="btn primary" id="searchBtn">查询</button></div>
+                <div class="field"><label>&nbsp;</label><button class="btn" id="resetBtn">重置</button></div>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>时间</th><th>用户</th><th>模块</th><th>操作</th><th>URI</th><th>IP</th><th>结果</th><th>耗时</th><th>操作</th></tr></thead>
+                    <tbody id="logRows"><tr><td colspan="9" class="empty">加载中…</td></tr></tbody>
+                </table>
+            </div>
+            <div class="pagination">
+                <span class="page-info" id="pageInfo">共 0 条</span>
+                <button id="prevBtn">‹</button><span id="pageNumbers"></span><button id="nextBtn">›</button>
+                <select id="sizeSelect" style="min-height:30px;padding:3px 6px"><option value="10">10 条/页</option><option value="20">20 条/页</option><option value="50">50 条/页</option></select>
+            </div>
+        </section>
+    </main>
+</div>
+
+<div class="modal" id="logModal">
+    <div class="modal-box wide">
+        <div class="modal-head"><h2>日志详情</h2><button class="modal-close" data-close="logModal">×</button></div>
+        <div id="logDetail" class="help" style="white-space:pre-wrap;line-height:1.9"></div>
+        <div class="modal-foot"><button class="btn" data-close="logModal">关闭</button></div>
+    </div>
+</div>
+
+<script src="assets/api.js"></script>
+<script src="assets/app.js"></script>
+<script>
+(function () {
+    const $ = function (id) { return document.getElementById(id); };
+    let page = 1, size = 10, total = 0, pages = 0;
+
+    function render(data) {
+        const rows = $('logRows');
+        if (!data.records || data.records.length === 0) {
+            rows.innerHTML = '<tr><td colspan="9" class="empty">暂无日志</td></tr>';
+        } else {
+            rows.innerHTML = data.records.map(function (log) {
+                return '<tr>' +
+                    '<td>' + CMS_UI.formatDateTime(log.createTime) + '</td>' +
+                    '<td>' + CMS_UI.escapeHtml(log.username || '匿名') + '</td>' +
+                    '<td>' + CMS_UI.escapeHtml(log.module) + '</td>' +
+                    '<td>' + CMS_UI.escapeHtml(log.operation) + '</td>' +
+                    '<td><code>' + CMS_UI.escapeHtml(log.requestUri) + '</code></td>' +
+                    '<td>' + CMS_UI.escapeHtml(log.ip || '—') + '</td>' +
+                    '<td>' + (log.status === 1 ? '<span class="badge status-published">成功</span>' :
+                        '<span class="badge status-rejected">失败</span>') + '</td>' +
+                    '<td>' + (log.durationMs == null ? '—' : log.durationMs + 'ms') + '</td>' +
+                    '<td><button class="btn small" data-action="detail" data-id="' + log.logId + '">详情</button></td>' +
+                    '</tr>';
+            }).join('');
+        }
+        $('pageInfo').textContent = '共 ' + total + ' 条';
+        $('prevBtn').disabled = page <= 1;
+        $('nextBtn').disabled = page >= pages;
+        let nums = '';
+        for (let i = Math.max(1, page - 2); i <= Math.min(pages, Math.max(1, page - 2) + 4); i++) {
+            nums += '<button class="' + (i === page ? 'active' : '') + '" data-page="' + i + '">' + i + '</button>';
+        }
+        $('pageNumbers').innerHTML = nums;
+    }
+
+    async function load() {
+        try {
+            const data = await CMS_API.get('/logs', {
+                page: page, size: size,
+                userId: $('userId').value || null,
+                module: $('module').value.trim() || null,
+                status: $('status').value || null,
+                startTime: $('startTime').value ? $('startTime').value.replace('T', ' ') + ':00' : null,
+                endTime: $('endTime').value ? $('endTime').value.replace('T', ' ') + ':59' : null
+            });
+            total = data.total || 0;
+            pages = data.pages || 0;
+            render(data);
+        } catch (e) {
+            $('logRows').innerHTML = '<tr><td colspan="9" class="empty">' + CMS_UI.escapeHtml(e.message) + '</td></tr>';
+        }
+    }
+
+    async function detail(id) {
+        try {
+            const log = await CMS_API.get('/logs/' + id);
+            $('logDetail').textContent =
+                '时间：' + CMS_UI.formatDateTime(log.createTime) + '\n' +
+                '用户：' + (log.username || '匿名') + '（ID: ' + (log.userId || '—') + '）\n' +
+                '模块/操作：' + log.module + ' / ' + log.operation + '\n' +
+                '权限码：' + (log.permCode || '—') + '\n' +
+                '请求：' + log.requestMethod + ' ' + log.requestUri + '\n' +
+                'IP / UA：' + (log.ip || '—') + ' / ' + (log.userAgent || '—') + '\n' +
+                '结果：' + (log.status === 1 ? '成功' : '失败') + '，耗时 ' + (log.durationMs || 0) + 'ms\n' +
+                '错误：' + (log.errorMsg || '—') + '\n' +
+                '参数：\n' + (log.requestParams || '—');
+            CMS_UI.openModal('logModal');
+        } catch (e) { CMS_UI.toast(e.message, 'error'); }
+    }
+
+    document.addEventListener('click', function (e) {
+        const close = e.target.getAttribute('data-close');
+        if (close) CMS_UI.closeModal(close);
+        const el = e.target.closest('[data-action]');
+        if (el && el.getAttribute('data-action') === 'detail') {
+            detail(el.getAttribute('data-id'));
+        }
+        const p = e.target.closest('#pageNumbers button');
+        if (p) { page = Number(p.getAttribute('data-page')); load(); }
+    });
+
+    $('searchBtn').addEventListener('click', function () { page = 1; load(); });
+    $('resetBtn').addEventListener('click', function () {
+        $('userId').value = ''; $('module').value = ''; $('status').value = '';
+        $('startTime').value = ''; $('endTime').value = '';
+        page = 1; load();
+    });
+    $('prevBtn').addEventListener('click', function () { if (page > 1) { page--; load(); } });
+    $('nextBtn').addEventListener('click', function () { if (page < pages) { page++; load(); } });
+    $('sizeSelect').addEventListener('change', function (e) { size = Number(e.target.value); page = 1; load(); });
+
+    (async function () {
+        try {
+            await CMS_UI.initShell('logs');
+            if (!CMS_UI.requirePerm('log:view')) return;
+            await load();
+        } catch (e) {
+            if (e.status !== 401) CMS_UI.toast(e.message, 'error');
+        }
+    })();
+})();
+</script>
+</body>
+</html>
