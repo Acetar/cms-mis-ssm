@@ -1,0 +1,12 @@
+target/
+.idea/
+*.iml
+*.log
+logs/
+jdbc.properties
+!.gitignore
+!.gitkeep
+.classpath
+.project
+.settings/
+*.war
